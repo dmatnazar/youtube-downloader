@@ -11,8 +11,8 @@ APP_VERSION = "1.1.0"  # <-- HER RELIZDE ÝOKARLANDYRYŇ (mysal: "1.2.0")
 # GitHub täzelenme (auto-update) sazlamalary
 # ---------------------------------------------------------------------------
 # Bulary öz GitHub ulanyjy adyňyza we repo adyňyza görä üýtgediň:
-GITHUB_OWNER = "SENIN_GITHUB_ULANYJY_ADYN"
-GITHUB_REPO = "SENIN_REPO_ADYN"
+GITHUB_OWNER = "dmatnazar"
+GITHUB_REPO = "youtube-downloader"
 
 GITHUB_API_LATEST_RELEASE = (
     f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"

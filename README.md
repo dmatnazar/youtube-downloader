@@ -82,8 +82,8 @@ Bu iň möhüm bölek — programmaňyzy GitHub arkaly täzeledip bilmek üçin
 ### 1-nji ädim — `app/config.py`-y sazlaň
 
 ```python
-GITHUB_OWNER = "dmatnazar"   # mysal: "matnazar"
-GITHUB_REPO = "SENIN_REPO_ADYN"               # mysal: "youtube-downloader"
+GITHUB_OWNER = "dmatnazar"
+GITHUB_REPO = "SENIN_REPO_ADYN"
 UPDATE_ASSET_NAME = "YouTubeDownloader.exe"   # Release-e goşjak .exe faýlyň ADY
 ```
 
