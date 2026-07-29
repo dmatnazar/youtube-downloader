@@ -1,0 +1,36 @@
+"""
+Umumy konstantalar we sazlamalar.
+Täze relize goýberen wagtyňyz APP_VERSION-y ýokarlandyrmagy unutmaň —
+programma GitHub-daky iň soňky "release" bilen deňeşdirip täzelenme barlaýar.
+"""
+
+APP_NAME = "YouTube Downloader"
+APP_VERSION = "1.1.0"  # <-- HER RELIZDE ÝOKARLANDYRYŇ (mysal: "1.2.0")
+
+# ---------------------------------------------------------------------------
+# GitHub täzelenme (auto-update) sazlamalary
+# ---------------------------------------------------------------------------
+# Bulary öz GitHub ulanyjy adyňyza we repo adyňyza görä üýtgediň:
+GITHUB_OWNER = "SENIN_GITHUB_ULANYJY_ADYN"
+GITHUB_REPO = "SENIN_REPO_ADYN"
+
+GITHUB_API_LATEST_RELEASE = (
+    f"https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest"
+)
+
+# GitHub-yň "Releases" bölümine goşan .exe faýlyňyzyň ADY şuňa gabat gelmeli
+# (Release ýasanyňyzda bu ady ulanyp faýl ýükläň):
+UPDATE_ASSET_NAME = "YouTubeDownloader.exe"
+
+# ---------------------------------------------------------------------------
+# Ýükleme (download) sazlamalary
+# ---------------------------------------------------------------------------
+DEFAULT_WORKERS = 4     # başlangyç worker sany
+MIN_WORKERS = 1
+MAX_WORKERS_LIMIT = 8   # ulanyjynyň saýlap biljek iň ýokary worker sany
+
+# ---------------------------------------------------------------------------
+# Penjire ölçegleri
+# ---------------------------------------------------------------------------
+WINDOW_SIZE = "780x680"
+WINDOW_MIN_SIZE = (700, 560)

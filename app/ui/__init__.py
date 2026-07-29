@@ -1,0 +1,1 @@
+"""Grafiki interfeýs (UI) bölegi."""
