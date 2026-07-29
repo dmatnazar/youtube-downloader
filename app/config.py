@@ -23,6 +23,15 @@ GITHUB_API_LATEST_RELEASE = (
 UPDATE_ASSET_NAME = "YouTubeDownloader.exe"
 
 # ---------------------------------------------------------------------------
+# ffmpeg
+# ---------------------------------------------------------------------------
+# ffmpeg juda uly bolany üçin GitHub-a ýüklenmeýär (.gitignore-de bar).
+# Google Drive-dan elle ýükläp, "ffmpeg/" papka ady bilen goýmaly:
+FFMPEG_DOWNLOAD_URL = (
+    "https://drive.google.com/drive/folders/1QV0HInBAfVWNO-4o3PXfKFz5ySibNfwh?usp=drive_link"
+)
+
+# ---------------------------------------------------------------------------
 # Ýükleme (download) sazlamalary
 # ---------------------------------------------------------------------------
 DEFAULT_WORKERS = 4     # başlangyç worker sany

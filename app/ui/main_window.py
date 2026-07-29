@@ -3,6 +3,7 @@
 import concurrent.futures
 import os
 import threading
+import webbrowser
 from pathlib import Path
 
 import customtkinter as ctk
@@ -180,19 +181,27 @@ class App(ctk.CTk):
             )
 
         if not FFMPEG_AVAILABLE:
+            warn_row = ctk.CTkFrame(self, fg_color="transparent")
+            warn_row.pack(fill="x", padx=24, pady=(0, 10))
+
             warn = ctk.CTkLabel(
-                self,
+                warn_row,
                 text=(
                     "⚠ ffmpeg tapylmady (ne PATH-da, ne-de gapdaldaky 'ffmpeg' papkasynda) — "
-                    "diňe taýýar (progressive) formatlar elýeterli, MP3 öçürildi. "
-                    "README.md-de gurnama tertibi bar."
+                    "diňe taýýar (progressive) formatlar elýeterli, MP3 öçürildi."
                 ),
                 text_color="#e0a020",
                 font=ctk.CTkFont(size=11),
-                wraplength=700,
+                wraplength=560,
                 justify="left",
             )
-            warn.pack(fill="x", padx=24, pady=(0, 10))
+            warn.pack(side="left", fill="x", expand=True)
+
+            ctk.CTkButton(
+                warn_row, text="📥 ffmpeg ýükle (Google Drive)", width=190, height=26,
+                fg_color="#e0a020", hover_color="#b7801a", text_color="black",
+                command=lambda: webbrowser.open(config.FFMPEG_DOWNLOAD_URL),
+            ).pack(side="right", padx=(10, 0))
 
     # ------------------------------------------------------------------
     # Täzelenme (update) barlagy
