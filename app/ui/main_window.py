@@ -10,9 +10,9 @@ import customtkinter as ctk
 from tkinter import filedialog, messagebox
 
 from .. import config
+from .. import ffmpeg_utils
 from .. import updater
 from ..download_task import DownloadTask
-from ..ffmpeg_utils import FFMPEG_AVAILABLE, QUALITY_OPTIONS
 from ..tray import TrayManager, tray_available
 from .update_dialog import UpdateDialog
 
@@ -37,6 +37,8 @@ class App(ctk.CTk):
         self.executor = None
         self._executor_workers = None
         self.active_tasks = []
+        self.warn_frame = None
+        self.net_warn_frame = None
 
         self.tray = TrayManager(on_show=self._on_tray_show, on_exit=self._on_tray_exit)
 
@@ -134,9 +136,9 @@ class App(ctk.CTk):
         options_row.pack(fill="x", padx=12, pady=(0, 12))
 
         ctk.CTkLabel(options_row, text="Hil:").pack(side="left", padx=(0, 6))
-        self.quality_var = ctk.StringVar(value=list(QUALITY_OPTIONS.keys())[0])
+        self.quality_var = ctk.StringVar(value=list(ffmpeg_utils.QUALITY_OPTIONS.keys())[0])
         self.quality_menu = ctk.CTkOptionMenu(
-            options_row, values=list(QUALITY_OPTIONS.keys()), variable=self.quality_var, width=180
+            options_row, values=list(ffmpeg_utils.QUALITY_OPTIONS.keys()), variable=self.quality_var, width=180
         )
         self.quality_menu.pack(side="left", padx=(0, 20))
 
@@ -156,6 +158,10 @@ class App(ctk.CTk):
             anchor="w", font=ctk.CTkFont(size=11), text_color="gray"
         )
         self.folder_label.pack(fill="x", padx=12, pady=(0, 10))
+
+        # FFmpeg warning belligi (eger FFmpeg tapylmasa)
+        if not ffmpeg_utils.FFMPEG_AVAILABLE:
+            self._create_warn_frame()
 
         # Ýükleme sanawy (her wideo üçin setir)
         list_header_row = ctk.CTkFrame(self, fg_color="transparent")
@@ -180,28 +186,91 @@ class App(ctk.CTk):
                 "yt-dlp kitaphanasy tapylmady.\nTerminalda şuny işlediň:\n\npip install yt-dlp",
             )
 
-        if not FFMPEG_AVAILABLE:
-            warn_row = ctk.CTkFrame(self, fg_color="transparent")
-            warn_row.pack(fill="x", padx=24, pady=(0, 10))
+    def _create_warn_frame(self):
+        if self.warn_frame is not None:
+            return
 
-            warn = ctk.CTkLabel(
-                warn_row,
-                text=(
-                    "⚠ ffmpeg tapylmady (ne PATH-da, ne-de gapdaldaky 'ffmpeg' papkasynda) — "
-                    "diňe taýýar (progressive) formatlar elýeterli, MP3 öçürildi."
-                ),
-                text_color="#e0a020",
-                font=ctk.CTkFont(size=11),
-                wraplength=560,
-                justify="left",
+        self.warn_frame = ctk.CTkFrame(
+            self,
+            fg_color="#2b2315",
+            border_color="#b7801a",
+            border_width=1,
+            corner_radius=8,
+        )
+        self.warn_frame.pack(fill="x", padx=24, pady=(0, 10))
+
+        text_frame = ctk.CTkFrame(self.warn_frame, fg_color="transparent")
+        text_frame.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+
+        warn_title = ctk.CTkLabel(
+            text_frame,
+            text="⚠️ FFmpeg tapylmady",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color="#e0a020",
+            anchor="w",
+        )
+        warn_title.pack(fill="x")
+
+        warn_sub = ctk.CTkLabel(
+            text_frame,
+            text=(
+                "Gapdaldaky 'ffmpeg' papkasynda ýa-da PATH-da tapylmady. "
+                "Diňe taýýar (progressive) formatlar elýeterli, MP3 öçürildi."
+            ),
+            font=ctk.CTkFont(size=11),
+            text_color="#d0c0a0",
+            anchor="w",
+            justify="left",
+            wraplength=440,
+        )
+        warn_sub.pack(fill="x", pady=(2, 0))
+
+        btn_frame = ctk.CTkFrame(self.warn_frame, fg_color="transparent")
+        btn_frame.pack(side="right", padx=12, pady=10)
+
+        ctk.CTkButton(
+            btn_frame,
+            text="📥 FFmpeg ýükle",
+            width=130,
+            height=28,
+            fg_color="#e0a020",
+            hover_color="#b7801a",
+            text_color="black",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            command=lambda: webbrowser.open(config.FFMPEG_DOWNLOAD_URL),
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            btn_frame,
+            text="🔄 Täzeden barla",
+            width=120,
+            height=28,
+            fg_color="#3a3a3a",
+            hover_color="#4a4a4a",
+            font=ctk.CTkFont(size=12),
+            command=self._recheck_ffmpeg,
+        ).pack(side="left")
+
+    def _recheck_ffmpeg(self):
+        available, loc, options = ffmpeg_utils.refresh_ffmpeg()
+        if available:
+            self.quality_menu.configure(values=list(options.keys()))
+            self.quality_var.set(list(options.keys())[0])
+            if hasattr(self, "warn_frame") and self.warn_frame:
+                self.warn_frame.pack_forget()
+                self.warn_frame.destroy()
+                self.warn_frame = None
+            messagebox.showinfo(
+                "FFmpeg Tapyldy",
+                "✅ FFmpeg üstünlikli tapyldy! Ähli formatlar we MP3 işjeňleşdirildi.",
             )
-            warn.pack(side="left", fill="x", expand=True)
-
-            ctk.CTkButton(
-                warn_row, text="📥 ffmpeg ýükle (Google Drive)", width=190, height=26,
-                fg_color="#e0a020", hover_color="#b7801a", text_color="black",
-                command=lambda: webbrowser.open(config.FFMPEG_DOWNLOAD_URL),
-            ).pack(side="right", padx=(10, 0))
+        else:
+            messagebox.showwarning(
+                "FFmpeg Tapylmady",
+                "⚠️ FFmpeg heniz tapylmady.\n\n"
+                "FFmpeg faýllaryny 'ffmpeg' papkasynda (mysal üçin: 'ffmpeg/bin/ffmpeg.exe' ýa-da 'ffmpeg/ffmpeg.exe') "
+                "ýerleşdireniňize göz ýetiriň we täzeden synanyşyň.",
+            )
 
     # ------------------------------------------------------------------
     # Täzelenme (update) barlagy
@@ -358,7 +427,9 @@ class App(ctk.CTk):
         executor = self._get_executor()
 
         for url in urls:
-            task = DownloadTask(url, self.out_dir, self.quality_var.get())
+            task = DownloadTask(
+                url, self.out_dir, self.quality_var.get(), on_network_error=self._show_network_warning
+            )
             row_widgets = self._add_row(url, task)
             task.set_row(row_widgets)
             self.active_tasks.append(task)
@@ -366,6 +437,66 @@ class App(ctk.CTk):
 
         self.url_box.delete("1.0", "end")
         self._update_link_counter()
+
+    # ------------------------------------------------------------------
+    def _show_network_warning(self, url: str, err_msg: str):
+        def apply():
+            if hasattr(self, "net_warn_frame") and self.net_warn_frame is not None:
+                return
+
+            self.net_warn_frame = ctk.CTkFrame(
+                self,
+                fg_color="#2b2315",
+                border_color="#b7801a",
+                border_width=1,
+                corner_radius=8,
+            )
+            self.net_warn_frame.pack(fill="x", padx=24, pady=(0, 10))
+
+            text_frame = ctk.CTkFrame(self.net_warn_frame, fg_color="transparent")
+            text_frame.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+
+            title = ctk.CTkLabel(
+                text_frame,
+                text="🌐 Internet / VPN duýduryşy",
+                font=ctk.CTkFont(size=13, weight="bold"),
+                text_color="#e0a020",
+                anchor="w",
+            )
+            title.pack(fill="x")
+
+            sub = ctk.CTkLabel(
+                text_frame,
+                text=(
+                    "Wideo ýüklenip bilmedi! Tor ýalňyşlygy ýa-da sebitleýin çäklendirme (block) bar ýaly görkezilýär.\n"
+                    "Maslahat: VPN ýa-da Proxy janlandyryp, täzeden ýükläp görüň."
+                ),
+                font=ctk.CTkFont(size=11),
+                text_color="#d0c0a0",
+                anchor="w",
+                justify="left",
+                wraplength=480,
+            )
+            sub.pack(fill="x", pady=(2, 0))
+
+            btn = ctk.CTkButton(
+                self.net_warn_frame,
+                text="Düşündim (Ýap)",
+                width=110,
+                height=28,
+                fg_color="#3a3a3a",
+                hover_color="#4a4a4a",
+                command=self._dismiss_network_warning,
+            )
+            btn.pack(side="right", padx=12, pady=10)
+
+        self.after(0, apply)
+
+    def _dismiss_network_warning(self):
+        if hasattr(self, "net_warn_frame") and self.net_warn_frame:
+            self.net_warn_frame.pack_forget()
+            self.net_warn_frame.destroy()
+            self.net_warn_frame = None
 
     # ------------------------------------------------------------------
     # Penjirani ýapmak: ýüklemeler dowam edýän bolsa tray-a gizle

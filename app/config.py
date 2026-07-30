@@ -5,7 +5,7 @@ programma GitHub-daky iň soňky "release" bilen deňeşdirip täzelenme barlaý
 """
 
 APP_NAME = "YouTube Downloader"
-APP_VERSION = "1.2.1"  # <-- HER RELIZDE ÝOKARLANDYRYŇ (mysal: "1.2.0")
+APP_VERSION = "1.2.2"  # <-- HER RELIZDE ÝOKARLANDYRYŇ (mysal: "1.2.0")
 
 # ---------------------------------------------------------------------------
 # GitHub täzelenme (auto-update) sazlamalary

@@ -4,7 +4,7 @@ Pause/Resume/Stop-y threading.Event arkaly amala aşyrýar."""
 import os
 import threading
 
-from .ffmpeg_utils import FFMPEG_AVAILABLE, FFMPEG_LOCATION, QUALITY_OPTIONS
+from . import ffmpeg_utils
 from .utils import sanitize_filename
 
 try:
@@ -18,10 +18,11 @@ class DownloadTask:
     Ýagdaýlar (state): pending -> running -> (paused <-> running) -> finished / error / stopped
     """
 
-    def __init__(self, url: str, out_dir: str, quality_key: str):
+    def __init__(self, url: str, out_dir: str, quality_key: str, on_network_error=None):
         self.url = url
         self.out_dir = out_dir
         self.quality_key = quality_key
+        self.on_network_error = on_network_error
         self.row = None  # set_row() bilen dolýar: {"title","progress","status","pause_btn","stop_btn","frame"}
 
         self.state = "pending"
@@ -113,8 +114,9 @@ class DownloadTask:
 
     def run(self):
         self.state = "running"
+        ffmpeg_available, ffmpeg_location, quality_options = ffmpeg_utils.check_ffmpeg()
         is_audio_only = self.quality_key == "Diňe ses (MP3)"
-        fmt = QUALITY_OPTIONS[self.quality_key]
+        fmt = quality_options.get(self.quality_key, "best")
 
         ydl_opts = {
             "format": fmt,
@@ -125,10 +127,10 @@ class DownloadTask:
             "no_warnings": True,
         }
 
-        if FFMPEG_AVAILABLE:
+        if ffmpeg_available:
             ydl_opts["merge_output_format"] = "mp4" if not is_audio_only else None
-            if FFMPEG_LOCATION:
-                ydl_opts["ffmpeg_location"] = FFMPEG_LOCATION
+            if ffmpeg_location:
+                ydl_opts["ffmpeg_location"] = ffmpeg_location
             if is_audio_only:
                 ydl_opts["postprocessors"] = [
                     {
@@ -154,6 +156,19 @@ class DownloadTask:
                 self._update_ui(status="⏹ Bes edildi")
             else:
                 self.state = "error"
-                self._update_ui(status=f"❌ Ýalňyşlyk: {str(e)[:60]}")
+                err_str = str(e)
+                net_keywords = [
+                    "unable to download", "connection", "network", "timeout",
+                    "timed out", "http error 403", "http error 429", "proxy",
+                    "blocked", "geoblocked", "gai_error", "name resolution",
+                    "ssl", "unreachable", "socket", "urllib", "refused"
+                ]
+                is_net_err = any(kw in err_str.lower() for kw in net_keywords)
+                if is_net_err:
+                    self._update_ui(status="⚠️ Tor ýalňyşlygy: VPN/Proxy ulanyň!")
+                    if self.on_network_error:
+                        self.on_network_error(self.url, err_str)
+                else:
+                    self._update_ui(status=f"❌ Ýalňyşlyk: {err_str[:60]}")
         finally:
             self._finalize_buttons()

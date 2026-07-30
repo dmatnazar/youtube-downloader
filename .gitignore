@@ -1,3 +1,5 @@
-ffmpeg/
 build/
 dist/
+*.exe
+*.exe.new
+*.spec

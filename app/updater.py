@@ -22,7 +22,7 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 from . import config
 from .utils import base_dir
@@ -100,27 +100,100 @@ def check_for_update(timeout: int = 8) -> Optional[UpdateInfo]:
     )
 
 
+def get_update_dest_path() -> str:
+    """Ýüklenerjek täze faýlyň ýoluny gaýtarýar."""
+    return os.path.join(base_dir(), f"{config.UPDATE_ASSET_NAME}.new")
+
+
+def check_existing_update(update_info: UpdateInfo) -> Tuple[bool, int]:
+    """
+    Öň ýüklenen .new faýly barlaýar.
+    Gaýtarýar: (is_complete, existing_bytes)
+    - (True, size) - faýl bar we doly ýüklendi
+    - (False, size) - faýl hiç ýok (0) ýa-da bölekleýin ýüklendi (>0)
+    """
+    dest_path = get_update_dest_path()
+    if os.path.isfile(dest_path):
+        try:
+            size = os.path.getsize(dest_path)
+            if update_info.asset_size > 0 and size == update_info.asset_size:
+                return True, size
+            if update_info.asset_size > 0 and size > update_info.asset_size:
+                # Artykmaç ýa-da zaýalanan faýl - täzeden başlaýarys
+                os.remove(dest_path)
+                return False, 0
+            return False, size
+        except OSError:
+            pass
+    return False, 0
+
+
 def download_update(
     update_info: UpdateInfo,
     progress_callback: Optional[Callable[[int, int], None]] = None,
     cancel_event=None,
+    pause_event=None,
 ) -> str:
     """
-    Täze .exe-ni "<UPDATE_ASSET_NAME>.new" ady bilen häzirki programmanyň
-    gapdalyna ýükleýär. Ýüklenen faýlyň doly ýoluny gaýtarýar.
+    Täze .exe-ni "<UPDATE_ASSET_NAME>.new" ady bilen ýükleýär.
+    Ozal bölekleýin ýüklenen bolsa (HTTP Range arkaly) dowam etdirýär.
+    Pause we Cancel goldawy bar.
     """
-    dest_path = os.path.join(base_dir(), f"{config.UPDATE_ASSET_NAME}.new")
+    dest_path = get_update_dest_path()
+    is_complete, existing_bytes = check_existing_update(update_info)
 
-    req = urllib.request.Request(update_info.url, headers={"User-Agent": config.APP_NAME})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        total = int(resp.headers.get("Content-Length") or update_info.asset_size or 0)
-        downloaded = 0
+    if is_complete:
+        if progress_callback:
+            progress_callback(existing_bytes, update_info.asset_size)
+        return dest_path
+
+    headers = {"User-Agent": config.APP_NAME}
+    mode = "wb"
+    if existing_bytes > 0:
+        headers["Range"] = f"bytes={existing_bytes}-"
+        mode = "ab"
+
+    req = urllib.request.Request(update_info.url, headers=headers)
+    
+    try:
+        resp = urllib.request.urlopen(req, timeout=30)
+    except urllib.error.HTTPError as e:
+        # Server Range kabul etmese ýa-da ýalňyşlyk bersä - täzeden 0-dan başlaýarys
+        if e.code in (416, 400):
+            existing_bytes = 0
+            mode = "wb"
+            req = urllib.request.Request(update_info.url, headers={"User-Agent": config.APP_NAME})
+            resp = urllib.request.urlopen(req, timeout=30)
+        else:
+            raise
+
+    with resp:
+        # Server 206 Partial Content gaýtarmasa (gönümel 200), Range kabul edilmedi diýmek
+        if resp.status == 200 and existing_bytes > 0:
+            existing_bytes = 0
+            mode = "wb"
+
+        content_len = resp.headers.get("Content-Length")
+        total = (int(content_len) + existing_bytes) if content_len else update_info.asset_size
+        downloaded = existing_bytes
+
+        if progress_callback:
+            progress_callback(downloaded, total)
+
         chunk_size = 256 * 1024
-
-        with open(dest_path, "wb") as f:
+        with open(dest_path, mode) as f:
             while True:
                 if cancel_event is not None and cancel_event.is_set():
                     raise RuntimeError("Ýükleme ulanyjy tarapyndan bes edildi")
+
+                # Pause garaşyşy
+                if pause_event is not None:
+                    while pause_event.is_set():
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise RuntimeError("Ýükleme ulanyjy tarapyndan bes edildi")
+                        import time
+                        time.sleep(0.2)
+
                 chunk = resp.read(chunk_size)
                 if not chunk:
                     break

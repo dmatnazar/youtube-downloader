@@ -4,15 +4,17 @@ elýeterliligine görä hil (format) opsiýalaryny gurmak."""
 import os
 import shutil
 import sys
-from typing import Optional
+from typing import Dict, Optional, Tuple
 
 from .utils import base_dir
 
 
 def find_local_ffmpeg() -> Optional[str]:
-    """ffmpeg\\bin\\ffmpeg.exe faýlyny şu ýerlerde gözleýär (nobat bilen):
+    """ffmpeg.exe faýlyny şu ýerlerde gözleýär (nobat bilen):
     1) PyInstaller --add-data bilen gaplanan bolsa - wagtlaýyn _MEIPASS papkasy
     2) .py skriptiň ýa-da .exe faýlyň gapdalyndaky "ffmpeg" papkasy
+       (ffmpeg/bin/ffmpeg.exe ýa-da ffmpeg/ffmpeg.exe)
+    3) Gönümel gapdalyndaky ffmpeg.exe
     """
     search_dirs = []
 
@@ -23,35 +25,49 @@ def find_local_ffmpeg() -> Optional[str]:
     search_dirs.append(base_dir())
 
     for d in search_dirs:
-        candidate = os.path.join(d, "ffmpeg", "bin", "ffmpeg.exe")
-        if os.path.isfile(candidate):
-            return os.path.dirname(candidate)
+        candidates = [
+            os.path.join(d, "ffmpeg", "bin", "ffmpeg.exe"),
+            os.path.join(d, "ffmpeg", "ffmpeg.exe"),
+            os.path.join(d, "ffmpeg.exe"),
+        ]
+        for candidate in candidates:
+            if os.path.isfile(candidate):
+                return os.path.dirname(candidate)
     return None
 
 
-# Ilki sistemadaky (PATH) ffmpeg-i barla, tapylmasa - gapdaldaky "ffmpeg" papkasyny barla
-_system_ffmpeg = shutil.which("ffmpeg")
-_local_ffmpeg_dir = None if _system_ffmpeg else find_local_ffmpeg()
+def check_ffmpeg() -> Tuple[bool, Optional[str], Dict[str, str]]:
+    """ffmpeg bar-ýoklugyny barlap, (available, location, quality_options) gaýtarýar."""
+    system_ffmpeg = shutil.which("ffmpeg")
+    local_ffmpeg_dir = None if system_ffmpeg else find_local_ffmpeg()
+    available = bool(system_ffmpeg or local_ffmpeg_dir)
+    location = local_ffmpeg_dir
 
-FFMPEG_AVAILABLE: bool = bool(_system_ffmpeg or _local_ffmpeg_dir)
-FFMPEG_LOCATION: Optional[str] = _local_ffmpeg_dir  # None bolsa yt-dlp ozal PATH-dan gözler
+    if available:
+        quality_options = {
+            "Iň gowy hil (auto)": "bestvideo+bestaudio/best",
+            "1080p": "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+            "720p": "bestvideo[height<=720]+bestaudio/best[height<=720]",
+            "480p": "bestvideo[height<=480]+bestaudio/best[height<=480]",
+            "Diňe ses (MP3)": "bestaudio/best",
+        }
+    else:
+        quality_options = {
+            "Iň gowy hil (auto)": "best",
+            "1080p": "best[height<=1080]",
+            "720p": "best[height<=720]",
+            "480p": "best[height<=480]",
+        }
+    return available, location, quality_options
 
-# ffmpeg bar bolsa - aýry wideo/ses akymlaryny birleşdirip iň gowy hili alýar.
-# ffmpeg ýok bolsa - eýýäm birleşdirilen (progressive) faýly gönümel saýlaýar,
-# şonuň üçin merge gerek bolmaýar we programma ýalňyşyksyz işleýär.
-if FFMPEG_AVAILABLE:
-    QUALITY_OPTIONS = {
-        "Iň gowy hil (auto)": "bestvideo+bestaudio/best",
-        "1080p": "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
-        "720p": "bestvideo[height<=720]+bestaudio/best[height<=720]",
-        "480p": "bestvideo[height<=480]+bestaudio/best[height<=480]",
-        "Diňe ses (MP3)": "bestaudio/best",
-    }
-else:
-    # merge_output_format we FFmpegExtractAudio ulanylmaz, MP3 hem işlemez
-    QUALITY_OPTIONS = {
-        "Iň gowy hil (auto)": "best",
-        "1080p": "best[height<=1080]",
-        "720p": "best[height<=720]",
-        "480p": "best[height<=480]",
-    }
+
+# Ilki dinamiki barlag geçirýäris
+FFMPEG_AVAILABLE, FFMPEG_LOCATION, QUALITY_OPTIONS = check_ffmpeg()
+
+
+def refresh_ffmpeg() -> Tuple[bool, Optional[str], Dict[str, str]]:
+    """FFmpeg ýagdaýyny täzeden barlap, modul ulylyklaryny täzeleýär."""
+    global FFMPEG_AVAILABLE, FFMPEG_LOCATION, QUALITY_OPTIONS
+    FFMPEG_AVAILABLE, FFMPEG_LOCATION, QUALITY_OPTIONS = check_ffmpeg()
+    return FFMPEG_AVAILABLE, FFMPEG_LOCATION, QUALITY_OPTIONS
+
