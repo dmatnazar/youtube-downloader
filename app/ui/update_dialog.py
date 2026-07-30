@@ -221,17 +221,7 @@ class UpdateDialog(ctk.CTkToplevel):
             messagebox.showerror("Ýalňyşlyk", "Täzelenme faýly tapylmady. Täzeden ýükläň.")
             return
 
-        if getattr(sys, "frozen", False):
-            self.status_label.configure(text="🚀 Programma täzelenip, gaýtadan başlaýar...")
-            self.update_idletasks()
-            updater.apply_update_and_restart(self.downloaded_path)
-        else:
-            messagebox.showinfo(
-                "Ýükleme tamamlandy",
-                ".py rejiminde awtomatik çalyşyp bolmaýar.\n\n"
-                f"Täze faýl şu ýerde:\n{self.downloaded_path}\n\n"
-                "Programmany ýapyp, öňki .exe-iň ýerine bu faýly el bilen goýuň "
-                "(ýa-da .exe wersiýasynda ulanyň).",
-            )
-            self.destroy()
+        self.status_label.configure(text="🚀 Täze wersiýa işleşdirilýär...", text_color="#1f8b4c")
+        self.update_idletasks()
+        self.after(300, lambda: updater.apply_update_and_restart(self.downloaded_path))
 

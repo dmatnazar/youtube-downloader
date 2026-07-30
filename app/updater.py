@@ -207,40 +207,40 @@ def download_update(
 
 def apply_update_and_restart(new_file_path: str):
     """
-    Diňe .exe (PyInstaller --onefile) rejiminde işleýär.
-    Häzirki .exe-ni täzesi bilen çalyşýan .bat skript ýasap işledýär,
-    soň şu programmany ýapýar (bat skript ýapylanyny garaşyp çalşyk eder).
+    Täze wersiýany göni işledýär we häzirki programmany ýapýar.
+    - Diskde hiçbir .bat faýly döredilmeýär.
+    - Eger .exe (frozen) rejiminde bolsa: gizlin (CREATE_NO_WINDOW) in-memory buýruk arkaly
+      öňki .exe-ni täzesi bilen çalyşýar we täze wersiýany açýar.
+    - Eger .py (dev) rejiminde bolsa: gönümel täze .exe-ni işledip, programmany ýapýar.
     """
+    if not os.path.isfile(new_file_path):
+        return
+
     if not getattr(sys, "frozen", False):
-        raise RuntimeError(
-            "apply_update_and_restart() diňe .exe (frozen) rejiminde işleýär."
-        )
+        # .py (dev) rejiminde: täze ýüklene .exe faýlyny göni açýarys
+        try:
+            os.startfile(new_file_path)
+        except Exception:
+            subprocess.Popen([new_file_path], shell=True)
+        sys.exit(0)
 
     current_exe = sys.executable
     pid = os.getpid()
-    bat_path = os.path.join(base_dir(), "_yt_downloader_update.bat")
 
-    bat_content = (
-        "@echo off\n"
-        ":wait\n"
-        f'tasklist /FI "PID eq {pid}" | find "{pid}" >nul\n'
-        "if not errorlevel 1 (\n"
-        "    timeout /t 1 /nobreak >nul\n"
-        "    goto wait\n"
-        ")\n"
-        f'move /y "{new_file_path}" "{current_exe}"\n'
-        f'start "" "{current_exe}"\n'
-        'del "%~f0"\n'
+    # Diskde .bat faýl dörótmän, göni in-memory gizlin (CREATE_NO_WINDOW) buýruk arkaly
+    # köne .exe-niň ýapylmagyna garaşyp, täzesi bilen çalyşýarys we başlaýarys:
+    cmd_command = (
+        f'tasklist /FI "PID eq {pid}" | find "{pid}" >nul & '
+        f'timeout /t 1 /nobreak >nul & '
+        f'move /y "{new_file_path}" "{current_exe}" & '
+        f'start "" "{current_exe}"'
     )
-
-    with open(bat_path, "w", encoding="utf-8") as f:
-        f.write(bat_content)
 
     creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
         subprocess, "CREATE_NO_WINDOW", 0
     )
     subprocess.Popen(
-        ["cmd", "/c", bat_path],
+        ["cmd", "/c", cmd_command],
         creationflags=creationflags,
         close_fds=True,
     )
