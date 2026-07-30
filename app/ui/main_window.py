@@ -42,6 +42,9 @@ class App(ctk.CTk):
 
         self.tray = TrayManager(on_show=self._on_tray_show, on_exit=self._on_tray_exit)
 
+        # Öňki täzelenmelerden galan wagtlaýyn .old faýllary arassalamak
+        updater.cleanup_old_updates()
+
         self._build_ui()
 
         # Programma açylanda awtomatik täzelenme barlagy (arka fonda, sessiz)

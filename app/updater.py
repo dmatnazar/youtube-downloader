@@ -206,13 +206,32 @@ def download_update(
     return dest_path
 
 
+def cleanup_old_updates():
+    """
+    Programma açylanda öňki täzelenmelerden galan .old faýllary arassalaýar.
+    """
+    try:
+        if getattr(sys, "frozen", False):
+            current_exe = sys.executable
+            dir_name = os.path.dirname(current_exe)
+            exe_base = os.path.basename(current_exe)
+            for fname in os.listdir(dir_name):
+                if fname.startswith(exe_base + ".old"):
+                    try:
+                        os.remove(os.path.join(dir_name, fname))
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+
+
 def apply_update_and_restart(new_file_path: str):
     """
     Täze wersiýany gurýar we häzirki programmany ýapýar.
-    - Temp papkasynda gizlin updater bat-faýl döredip işledýär.
-    - tasklist-de executable ady (IMAGENAME) boýunça prosesleriň doly ýapylmagyna garaşýar.
-    - os._exit(0) arkaly programmany birden ýapyp, .exe faýlynyň gulpuny boşadýar.
-    - move /y arkaly täze .exe-ni könesiniň üstüne atomiki çalyşýar we täzesini açýar.
+    - Windows OS aýratynlygy: İşläp duran .exe faýlynyň adyny üýtgetmäge (.old) RUGSAT BERILÝÄR.
+    - .exe.new faýlyny göni başky YouTubeDownloader.exe adyna üýtgedýäris (bökdençsiz/atomiki).
+    - Hiç hili .bat faýl, CMD penjiresi ýa-da garaşyş loop-y ulanylmaýar.
+    - Täze wersiýa zalaçsyz açylýar we öňki wersiýa ýapylýar.
     """
     if not os.path.isfile(new_file_path):
         return
@@ -226,61 +245,35 @@ def apply_update_and_restart(new_file_path: str):
         os._exit(0)
 
     current_exe = sys.executable
-    exe_name = os.path.basename(current_exe)
-    pid = os.getpid()
-    temp_dir = tempfile.gettempdir()
-    bat_path = os.path.join(temp_dir, f"yt_update_{pid}.bat")
+    old_exe = current_exe + ".old"
 
-    bat_content = f"""@echo off
-setlocal
-:: 1. Executable ady boýunça doly ýapylmagyna garaşýarys (max 15 sekunt)
-set RETRY_WAIT=0
-:wait_loop
-timeout /t 1 /nobreak >nul
-tasklist /FI "IMAGENAME eq {exe_name}" 2>nul | find /i "{exe_name}" >nul
-if not errorlevel 1 (
-    set /a RETRY_WAIT+=1
-    if %RETRY_WAIT% leq 15 goto wait_loop
-)
+    # 1. Eger öňki .old faýl bar bolsa öçürýäris (ýa-da unikal at berýäris)
+    if os.path.exists(old_exe):
+        try:
+            os.remove(old_exe)
+        except Exception:
+            old_exe = f"{current_exe}.old.{os.getpid()}"
+            if os.path.exists(old_exe):
+                try:
+                    os.remove(old_exe)
+                except Exception:
+                    pass
 
-:: Extra 1 sekunt OS file lock release üçin
-timeout /t 1 /nobreak >nul
+    # 2. İşläp duran current_exe-ni old_exe adyna üýtgedýäris (Windows muňa RUGSAT BERÝÄR!)
+    os.rename(current_exe, old_exe)
 
-:: 2. Täze exe-ni köne exe-niň üstüne göçürýäris (retries up to 30 times)
-set RETRY_MOVE=0
-:move_loop
-move /y "{new_file_path}" "{current_exe}" >nul 2>&1
-if errorlevel 1 (
-    timeout /t 1 /nobreak >nul
-    set /a RETRY_MOVE+=1
-    if %RETRY_MOVE% leq 30 goto move_loop
-)
+    # 3. Täze .new faýly current_exe-niň adyna atomiki üýtgedýäris
+    os.rename(new_file_path, current_exe)
 
-:: 3. Wagtlaýyn .new faýl galan bolsa öçürýäris
-if exist "{new_file_path}" del /f /q "{new_file_path}" >nul 2>&1
+    # 4. Täze wersiýany açýarys
+    creationflags = getattr(subprocess, "DETACHED_PROCESS", 0)
+    try:
+        os.startfile(current_exe)
+    except Exception:
+        subprocess.Popen([current_exe], creationflags=creationflags)
 
-:: 4. Täzelenen programmany işledýäris
-start "" "{current_exe}"
-
-:: 5. Bu bat faýly öçürýäris
-del "%~f0" & exit
-"""
-
-    with open(bat_path, "w", encoding="utf-8") as f:
-        f.write(bat_content)
-
-    creationflags = (
-        getattr(subprocess, "DETACHED_PROCESS", 0)
-        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    )
-
-    subprocess.Popen(
-        ["cmd.exe", "/c", bat_path],
-        creationflags=creationflags,
-        close_fds=True,
-    )
-
-    # os._exit(0) çagyrýarys - Tkinter SystemExit-i tutmazlygy üçin prosesi birden ýapýar!
+    # 5. Köne programmany birden ýapýarys
     os._exit(0)
+
 
 
