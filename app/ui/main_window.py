@@ -186,6 +186,13 @@ class App(ctk.CTk):
                 "yt-dlp kitaphanasy tapylmady.\nTerminalda şuny işlediň:\n\npip install yt-dlp",
             )
 
+    def _open_app_folder(self):
+        from ..utils import base_dir
+        try:
+            os.startfile(base_dir())
+        except Exception as e:
+            messagebox.showerror("Ýalňyşlyk", f"Papka açyp bolmady: {e}")
+
     def _create_warn_frame(self):
         if self.warn_frame is not None:
             return
@@ -204,7 +211,7 @@ class App(ctk.CTk):
 
         warn_title = ctk.CTkLabel(
             text_frame,
-            text="⚠️ FFmpeg tapylmady",
+            text="⚠️ FFmpeg tapylmady (Ýokary hil & MP3 üçin gerek)",
             font=ctk.CTkFont(size=13, weight="bold"),
             text_color="#e0a020",
             anchor="w",
@@ -214,16 +221,17 @@ class App(ctk.CTk):
         warn_sub = ctk.CTkLabel(
             text_frame,
             text=(
-                "Gapdaldaky 'ffmpeg' papkasynda ýa-da PATH-da tapylmady. "
-                "Diňe taýýar (progressive) formatlar elýeterli, MP3 öçürildi."
+                "Nähili goýmaly: FFmpeg ýükläp alanňyzdan soň, unzipläp 'ffmpeg' ady bilen "
+                "şu programmaň (YouTubeDownloader.exe) ýanynda goýuň.\n"
+                "(Aňsatlyk üçin '📂 Papkany aç' düwmesine basyp, açylan ýere goýuň)"
             ),
             font=ctk.CTkFont(size=11),
             text_color="#d0c0a0",
             anchor="w",
             justify="left",
-            wraplength=440,
+            wraplength=450,
         )
-        warn_sub.pack(fill="x", pady=(2, 0))
+        warn_sub.pack(fill="x", pady=(3, 0))
 
         btn_frame = ctk.CTkFrame(self.warn_frame, fg_color="transparent")
         btn_frame.pack(side="right", padx=12, pady=10)
@@ -231,7 +239,7 @@ class App(ctk.CTk):
         ctk.CTkButton(
             btn_frame,
             text="📥 FFmpeg ýükle",
-            width=130,
+            width=120,
             height=28,
             fg_color="#e0a020",
             hover_color="#b7801a",
@@ -242,8 +250,19 @@ class App(ctk.CTk):
 
         ctk.CTkButton(
             btn_frame,
+            text="📂 Papkany aç",
+            width=110,
+            height=28,
+            fg_color="#3a3a3a",
+            hover_color="#4a4a4a",
+            font=ctk.CTkFont(size=12),
+            command=self._open_app_folder,
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            btn_frame,
             text="🔄 Täzeden barla",
-            width=120,
+            width=110,
             height=28,
             fg_color="#3a3a3a",
             hover_color="#4a4a4a",
@@ -262,14 +281,18 @@ class App(ctk.CTk):
                 self.warn_frame = None
             messagebox.showinfo(
                 "FFmpeg Tapyldy",
-                "✅ FFmpeg üstünlikli tapyldy! Ähli formatlar we MP3 işjeňleşdirildi.",
+                "✅ FFmpeg üstünlikli tapyldy! 4K, 2K, 1080p we MP3 opsiýalary işjeňleşdirildi.",
             )
         else:
             messagebox.showwarning(
-                "FFmpeg Tapylmady",
-                "⚠️ FFmpeg heniz tapylmady.\n\n"
-                "FFmpeg faýllaryny 'ffmpeg' papkasynda (mysal üçin: 'ffmpeg/bin/ffmpeg.exe' ýa-da 'ffmpeg/ffmpeg.exe') "
-                "ýerleşdireniňize göz ýetiriň we täzeden synanyşyň.",
+                "FFmpeg Heniz Tapylmady",
+                "⚠️ FFmpeg papkasy heniz tapylmady.\n\n"
+                "Ädim-ädim gözükdirme:\n"
+                "1. '📥 FFmpeg ýükle' düwmesinden papkany göçürip alyň.\n"
+                "2. Arhiwden çykaryp, papka 'ffmpeg' adyny beriň.\n"
+                "3. '📂 Papkany aç' düwmesine basyň we açylan ýere (YouTubeDownloader.exe ýanyna) goýuň.\n"
+                "   (Ýagny: ffmpeg/bin/ffmpeg.exe ýa-da ffmpeg/ffmpeg.exe bolmaly)\n"
+                "4. Soň '🔄 Täzeden barla' düwmesine basyň.",
             )
 
     # ------------------------------------------------------------------
