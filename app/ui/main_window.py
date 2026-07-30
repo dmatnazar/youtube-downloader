@@ -62,7 +62,7 @@ class App(ctk.CTk):
         ).pack(anchor="w")
 
         ctk.CTkLabel(
-            title_col, text="Çalt, köp-linkli we sazlanyp bolýan ýükleýji",
+            title_col, text="Has çalt ýokary tizlikde ýükleýji, siz bilen biz güýçli :)",
             font=ctk.CTkFont(size=12), text_color="gray"
         ).pack(anchor="w")
 

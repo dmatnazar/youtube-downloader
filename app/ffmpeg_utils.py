@@ -44,20 +44,33 @@ def check_ffmpeg() -> Tuple[bool, Optional[str], Dict[str, str]]:
     location = local_ffmpeg_dir
 
     if available:
+        # FFmpeg bar bolsa: Video we sesi aýratyn göçürip, birleşdirip bilýär
         quality_options = {
+            "4K (2160p)": "bestvideo[height<=2160]+bestaudio/best[height<=2160]",
+            "2K (1440p)": "bestvideo[height<=1440]+bestaudio/best[height<=1440]",
             "Iň gowy hil (auto)": "bestvideo+bestaudio/best",
             "1080p": "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
             "720p": "bestvideo[height<=720]+bestaudio/best[height<=720]",
             "480p": "bestvideo[height<=480]+bestaudio/best[height<=480]",
+            "360p": "bestvideo[height<=360]+bestaudio/best[height<=360]",
+            "240p (Pes hil / Trafik tyşşyt)": "bestvideo[height<=240]+bestaudio/best[height<=240]",
             "Diňe ses (MP3)": "bestaudio/best",
+            "Diňe ses (M4A / Asyl hil)": "bestaudio[ext=m4a]/bestaudio",
         }
     else:
+        # FFmpeg ýok bolsa: Diňe öňünden birleşdirilen (single format) videolary alyp bilýär
         quality_options = {
+            "4K (2160p)": "best[height<=2160]",
+            "2K (1440p)": "best[height<=1440]",
             "Iň gowy hil (auto)": "best",
             "1080p": "best[height<=1080]",
             "720p": "best[height<=720]",
             "480p": "best[height<=480]",
+            "360p": "best[height<=360]",
+            "240p (Pes hil / Trafik tyşşyt)": "best[height<=240]",
+            "Diňe ses (M4A)": "bestaudio",
         }
+        
     return available, location, quality_options
 
 
