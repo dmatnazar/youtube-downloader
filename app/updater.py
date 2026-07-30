@@ -19,6 +19,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -208,13 +209,9 @@ def download_update(
 def apply_update_and_restart(new_file_path: str):
     """
     Täze wersiýany gurýar we häzirki programmany ýapýar.
-
-    PowerShell arkaly (diskde hiç hili faýl döredilmeýär):
-      1. Wait-Process — häzirki prosesiň doly ýapylmagyna garaşýar.
-      2. Move-Item -Force — köne .exe-ni täzesi bilen çalyşýar (retry loop bilen).
-      3. Start-Process — täze wersiýany açýar.
-
-    Eger PowerShell elýeterli däl bolsa (gaty seýrek) — cmd /c fallback ulanylýar.
+    - Temp papkasynda gizlin updater bat-faýl dörredip işledýär.
+    - os._exit(0) arkaly programmany birden ýapyp, .exe faýlynyň gulpuny boşadýar.
+    - Täze .exe-ni könesiniň üstüne göçürýär, täzesini açýar we temp bat-faýly öçürýär.
     """
     if not os.path.isfile(new_file_path):
         return
@@ -225,65 +222,61 @@ def apply_update_and_restart(new_file_path: str):
             os.startfile(new_file_path)
         except Exception:
             subprocess.Popen([new_file_path], shell=True)
-        sys.exit(0)
+        os._exit(0)
 
     current_exe = sys.executable
     pid = os.getpid()
+    temp_dir = tempfile.gettempdir()
+    bat_path = os.path.join(temp_dir, f"yt_update_{pid}.bat")
 
-    # Ýollardaky apostrof üçin PowerShell escape
-    safe_new = new_file_path.replace("'", "''")
-    safe_exe = current_exe.replace("'", "''")
+    bat_content = f"""@echo off
+setlocal
+:: 1. Programmanyň doly ýapylmagyna garaşýarys
+timeout /t 1 /nobreak >nul
 
-    # PowerShell one-liner: prosesiň ýapylmagyna garaşyp, faýly çalyşyp, täze wersiýany açýar
-    ps_script = (
-        f"Wait-Process -Id {pid} -ErrorAction SilentlyContinue; "
-        f"Start-Sleep -Milliseconds 500; "
-        f"$ok=$false; "
-        f"for($i=0; $i -lt 15; $i++){{"
-        f"try{{"
-        f"Move-Item -Path '{safe_new}' -Destination '{safe_exe}' -Force -ErrorAction Stop; "
-        f"$ok=$true; break"
-        f"}}catch{{"
-        f"Start-Sleep -Milliseconds 500"
-        f"}}"
-        f"}}; "
-        f"if($ok){{Start-Process '{safe_exe}'}}"
+set RETRY=0
+:wait_loop
+tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul
+if not errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    set /a RETRY+=1
+    if %RETRY% leq 10 goto wait_loop
+)
+
+:: 2. Täze exe-ni köne exe-niň üstüne göçürýäris
+set RETRY_COPY=0
+:copy_loop
+copy /y "{new_file_path}" "{current_exe}" >nul 2>&1
+if errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    set /a RETRY_COPY+=1
+    if %RETRY_COPY% leq 10 goto copy_loop
+)
+
+:: 3. Wagtlaýyn .new faýly öçürýäris
+if exist "{new_file_path}" del /f /q "{new_file_path}" >nul 2>&1
+
+:: 4. Täzelenen programmany işledýäris
+start "" "{current_exe}"
+
+:: 5. Bu bat faýly öçürýäris
+del "%~f0" & exit
+"""
+
+    with open(bat_path, "w", encoding="utf-8") as f:
+        f.write(bat_content)
+
+    creationflags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
     )
 
-    creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
-        subprocess, "CREATE_NO_WINDOW", 0
+    subprocess.Popen(
+        ["cmd.exe", "/c", bat_path],
+        creationflags=creationflags,
+        close_fds=True,
     )
 
-    try:
-        subprocess.Popen(
-            [
-                "powershell", "-WindowStyle", "Hidden",
-                "-ExecutionPolicy", "Bypass", "-Command", ps_script,
-            ],
-            creationflags=creationflags,
-            close_fds=True,
-        )
-    except FileNotFoundError:
-        # PowerShell ýok (gaty seýrek ýagdaý) — cmd /c fallback
-        bat_path = os.path.join(os.path.dirname(current_exe), "_update.cmd")
-        bat = (
-            "@echo off\n"
-            ":w\n"
-            f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul\n'
-            "if not errorlevel 1 (\n"
-            "  timeout /t 1 /nobreak >nul\n"
-            "  goto w\n"
-            ")\n"
-            f'move /y "{new_file_path}" "{current_exe}"\n'
-            f'start "" "{current_exe}"\n'
-            'del "%~f0"\n'
-        )
-        with open(bat_path, "w", encoding="utf-8") as f:
-            f.write(bat)
-        subprocess.Popen(
-            ["cmd", "/c", bat_path],
-            creationflags=creationflags,
-            close_fds=True,
-        )
+    # os._exit(0) çagyrýarys - Tkinter SystemExit-i tutmazlygy üçin prosesi birden ýapýar!
+    os._exit(0)
 
-    sys.exit(0)

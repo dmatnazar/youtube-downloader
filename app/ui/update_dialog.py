@@ -14,7 +14,7 @@ class UpdateDialog(ctk.CTkToplevel):
     UpdateInfo bilen açylýar;
     - Öň ýüklene faýl bar bolsa okamaly/dowam etmeli.
     - Ýükleme wagty Pause/Resume goldawy.
-    - Ýüklenip tamamlanansoň "🛠 Gursa (Täzele)" düwmesi çykyp, bashlanan ýerinde çalyşýar.
+    - Ýüklenip tamamlanansoň "🛠 Gurna (Täzele)" düwmesi çykyp, bashlanan ýerinde çalyşýar.
     """
 
     def __init__(self, master, update_info: "updater.UpdateInfo"):
@@ -210,7 +210,7 @@ class UpdateDialog(ctk.CTkToplevel):
         self.cancel_btn.configure(text="Ýap")
         self.update_btn.configure(
             state="normal",
-            text="🛠 Gursa (Täzele)",
+            text="🛠 Gurna (Täzele)",
             fg_color="#1f8b4c",
             hover_color="#166a3a",
             command=self._apply_install,
