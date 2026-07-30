@@ -14,6 +14,7 @@ from .. import ffmpeg_utils
 from .. import updater
 from ..download_task import DownloadTask
 from ..tray import TrayManager, tray_available
+from ..utils import base_dir
 from .update_dialog import UpdateDialog
 
 try:
@@ -21,8 +22,16 @@ try:
 except ImportError:
     yt_dlp = None
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
+
+# Icon ölçegi (CTkButton bilen gowy görnüş üçin)
+ICON_SIZE = (22, 22)
 
 
 class App(ctk.CTk):
@@ -39,16 +48,45 @@ class App(ctk.CTk):
         self.active_tasks = []
         self.warn_frame = None
         self.net_warn_frame = None
+        self._icons = {}  # ýüklenen CTkImage-ler
 
         self.tray = TrayManager(on_show=self._on_tray_show, on_exit=self._on_tray_exit)
 
         # Öňki täzelenmelerden galan wagtlaýyn .old faýllary arassalamak
         updater.cleanup_old_updates()
 
+        self._load_icons()
         self._build_ui()
 
         # Programma açylanda awtomatik täzelenme barlagy (arka fonda, sessiz)
         self.after(1200, lambda: self._check_for_updates(manual=False))
+
+    # ------------------------------------------------------------------
+    def _load_icons(self):
+        """icons/ papkasyndan .ico faýllary ýükleýär (bolmasa None)."""
+        if Image is None:
+            return
+        icons_dir = os.path.join(base_dir(), "icons")
+        mapping = {
+            "download": "download.ico",
+            "open_folder": "open_folder.ico",
+            "refresh": "refresh.ico",
+        }
+        for key, fname in mapping.items():
+            path = os.path.join(icons_dir, fname)
+            if os.path.isfile(path):
+                try:
+                    img = Image.open(path)
+                    # .ico-da birnäçe ölçeg bolup biler – iň gowusyny saýlaýarys
+                    if hasattr(img, "size") and (img.size[0] > ICON_SIZE[0] or img.size[1] > ICON_SIZE[1]):
+                        resample = getattr(Image, "Resampling", Image).LANCZOS
+                        img = img.resize(ICON_SIZE, resample)
+                    self._icons[key] = ctk.CTkImage(light_image=img, dark_image=img, size=ICON_SIZE)
+                except Exception:
+                    pass
+
+    def _icon(self, name: str):
+        return self._icons.get(name)
 
     # ------------------------------------------------------------------
     def _build_ui(self):
@@ -205,16 +243,16 @@ class App(ctk.CTk):
             fg_color="#2b2315",
             border_color="#b7801a",
             border_width=1,
-            corner_radius=8,
+            corner_radius=10,
         )
         self.warn_frame.pack(fill="x", padx=24, pady=(0, 10))
 
         text_frame = ctk.CTkFrame(self.warn_frame, fg_color="transparent")
-        text_frame.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+        text_frame.pack(side="left", fill="x", expand=True, padx=14, pady=12)
 
         warn_title = ctk.CTkLabel(
             text_frame,
-            text="⚠️ FFmpeg tapylmady (Ýokary hil & MP3 üçin gerek)",
+            text="⚠️  FFmpeg tapylmady  ·  Ýokary hil & MP3 üçin gerek",
             font=ctk.CTkFont(size=13, weight="bold"),
             text_color="#e0a020",
             anchor="w",
@@ -224,54 +262,104 @@ class App(ctk.CTk):
         warn_sub = ctk.CTkLabel(
             text_frame,
             text=(
-                "Nähili goýmaly: FFmpeg ýükläp alanňyzdan soň, unzipläp 'ffmpeg' ady bilen "
-                "şu programmaň (YouTubeDownloader.exe) ýanynda goýuň.\n"
-                "(Aňsatlyk üçin '📂 Papkany aç' düwmesine basyp, açylan ýere goýuň)"
+                "FFmpeg-i ýükläp, unzipläp 'ffmpeg' ady bilen programmaň ýanynda goýuň.\n"
+                "Soňra täzeden barla düwmesine basyň. (Papkany aç → ffmpeg goý → Täzeden barla)"
             ),
             font=ctk.CTkFont(size=11),
             text_color="#d0c0a0",
             anchor="w",
             justify="left",
-            wraplength=450,
+            wraplength=480,
         )
-        warn_sub.pack(fill="x", pady=(3, 0))
+        warn_sub.pack(fill="x", pady=(4, 0))
 
         btn_frame = ctk.CTkFrame(self.warn_frame, fg_color="transparent")
         btn_frame.pack(side="right", padx=12, pady=10)
 
-        ctk.CTkButton(
+        # --- Icon-only düwmeler (tekst ýok) ---
+        # Icon bar bolsa diňe surat, ýok bolsa emoji fallback
+        download_img = self._icon("download")
+        folder_img = self._icon("open_folder")
+        refresh_img = self._icon("refresh")
+
+        btn_download = ctk.CTkButton(
             btn_frame,
-            text="📥 FFmpeg ýükle",
-            width=120,
-            height=28,
+            text="" if download_img else "📥",
+            image=download_img,
+            width=36,
+            height=36,
             fg_color="#e0a020",
-            hover_color="#b7801a",
+            hover_color="#c48a12",
             text_color="black",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            corner_radius=8,
             command=lambda: webbrowser.open(config.FFMPEG_DOWNLOAD_URL),
-        ).pack(side="left", padx=(0, 6))
+        )
+        btn_download.pack(side="left", padx=(0, 6))
+        self._add_tooltip(btn_download, "FFmpeg ýükle")
 
-        ctk.CTkButton(
+        btn_folder = ctk.CTkButton(
             btn_frame,
-            text="📂 Papkany aç",
-            width=110,
-            height=28,
+            text="" if folder_img else "📂",
+            image=folder_img,
+            width=36,
+            height=36,
             fg_color="#3a3a3a",
             hover_color="#4a4a4a",
-            font=ctk.CTkFont(size=12),
+            corner_radius=8,
             command=self._open_app_folder,
-        ).pack(side="left", padx=(0, 6))
+        )
+        btn_folder.pack(side="left", padx=(0, 6))
+        self._add_tooltip(btn_folder, "Papkany aç")
 
-        ctk.CTkButton(
+        btn_refresh = ctk.CTkButton(
             btn_frame,
-            text="🔄 Täzeden barla",
-            width=110,
-            height=28,
+            text="" if refresh_img else "🔄",
+            image=refresh_img,
+            width=36,
+            height=36,
             fg_color="#3a3a3a",
             hover_color="#4a4a4a",
-            font=ctk.CTkFont(size=12),
+            corner_radius=8,
             command=self._recheck_ffmpeg,
-        ).pack(side="left")
+        )
+        btn_refresh.pack(side="left")
+        self._add_tooltip(btn_refresh, "Täzeden barla")
+
+    def _add_tooltip(self, widget, text: str):
+        """Ýönekeý tooltip (hover-da çykýar)."""
+        tip = {"win": None}
+
+        def on_enter(_event=None):
+            if tip["win"] is not None:
+                return
+            x = widget.winfo_rootx() + widget.winfo_width() // 2
+            y = widget.winfo_rooty() - 30
+            tip["win"] = tw = ctk.CTkToplevel(widget)
+            tw.wm_overrideredirect(True)
+            tw.attributes("-topmost", True)
+            label = ctk.CTkLabel(
+                tw,
+                text=text,
+                font=ctk.CTkFont(size=11),
+                fg_color="#2a2a2a",
+                text_color="#eeeeee",
+                corner_radius=6,
+            )
+            label.pack(padx=8, pady=4)
+            tw.update_idletasks()
+            w = tw.winfo_width()
+            tw.wm_geometry(f"+{x - w // 2}+{y}")
+
+        def on_leave(_event=None):
+            if tip["win"] is not None:
+                try:
+                    tip["win"].destroy()
+                except Exception:
+                    pass
+                tip["win"] = None
+
+        widget.bind("<Enter>", on_enter)
+        widget.bind("<Leave>", on_leave)
 
     def _recheck_ffmpeg(self):
         available, loc, options = ffmpeg_utils.refresh_ffmpeg()
@@ -291,11 +379,12 @@ class App(ctk.CTk):
                 "FFmpeg Heniz Tapylmady",
                 "⚠️ FFmpeg papkasy heniz tapylmady.\n\n"
                 "Ädim-ädim gözükdirme:\n"
-                "1. '📥 FFmpeg ýükle' düwmesinden papkany göçürip alyň.\n"
+                "1. 📥 (ýükle) düwmesinden FFmpeg-i göçürip alyň.\n"
                 "2. Arhiwden çykaryp, papka 'ffmpeg' adyny beriň.\n"
-                "3. '📂 Papkany aç' düwmesine basyň we açylan ýere (YouTubeDownloader.exe ýanyna) goýuň.\n"
-                "   (Ýagny: ffmpeg/bin/ffmpeg.exe ýa-da ffmpeg/ffmpeg.exe bolmaly)\n"
-                "4. Soň '🔄 Täzeden barla' düwmesine basyň.",
+                "3. 📂 (papkany aç) düwmesine basyň we açylan ýere\n"
+                "   (YouTubeDownloader.exe ýanyna) goýuň.\n"
+                "   (ffmpeg/bin/ffmpeg.exe ýa-da ffmpeg/ffmpeg.exe bolmaly)\n"
+                "4. Soň 🔄 (täzeden barla) düwmesine basyň.",
             )
 
     # ------------------------------------------------------------------
