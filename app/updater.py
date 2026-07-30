@@ -207,17 +207,20 @@ def download_update(
 
 def apply_update_and_restart(new_file_path: str):
     """
-    Täze wersiýany göni işledýär we häzirki programmany ýapýar.
-    - Diskde hiçbir .bat faýly döredilmeýär.
-    - Eger .exe (frozen) rejiminde bolsa: gizlin (CREATE_NO_WINDOW) in-memory buýruk arkaly
-      öňki .exe-ni täzesi bilen çalyşýar we täze wersiýany açýar.
-    - Eger .py (dev) rejiminde bolsa: gönümel täze .exe-ni işledip, programmany ýapýar.
+    Täze wersiýany gurýar we häzirki programmany ýapýar.
+
+    PowerShell arkaly (diskde hiç hili faýl döredilmeýär):
+      1. Wait-Process — häzirki prosesiň doly ýapylmagyna garaşýar.
+      2. Move-Item -Force — köne .exe-ni täzesi bilen çalyşýar (retry loop bilen).
+      3. Start-Process — täze wersiýany açýar.
+
+    Eger PowerShell elýeterli däl bolsa (gaty seýrek) — cmd /c fallback ulanylýar.
     """
     if not os.path.isfile(new_file_path):
         return
 
     if not getattr(sys, "frozen", False):
-        # .py (dev) rejiminde: täze ýüklene .exe faýlyny göni açýarys
+        # .py (dev) rejiminde: täze ýüklenen .exe faýlyny göni açýarys
         try:
             os.startfile(new_file_path)
         except Exception:
@@ -227,21 +230,60 @@ def apply_update_and_restart(new_file_path: str):
     current_exe = sys.executable
     pid = os.getpid()
 
-    # Diskde .bat faýl dörótmän, göni in-memory gizlin (CREATE_NO_WINDOW) buýruk arkaly
-    # köne .exe-niň ýapylmagyna garaşyp, täzesi bilen çalyşýarys we başlaýarys:
-    cmd_command = (
-        f'tasklist /FI "PID eq {pid}" | find "{pid}" >nul & '
-        f'timeout /t 1 /nobreak >nul & '
-        f'move /y "{new_file_path}" "{current_exe}" & '
-        f'start "" "{current_exe}"'
+    # Ýollardaky apostrof üçin PowerShell escape
+    safe_new = new_file_path.replace("'", "''")
+    safe_exe = current_exe.replace("'", "''")
+
+    # PowerShell one-liner: prosesiň ýapylmagyna garaşyp, faýly çalyşyp, täze wersiýany açýar
+    ps_script = (
+        f"Wait-Process -Id {pid} -ErrorAction SilentlyContinue; "
+        f"Start-Sleep -Milliseconds 500; "
+        f"$ok=$false; "
+        f"for($i=0; $i -lt 15; $i++){{"
+        f"try{{"
+        f"Move-Item -Path '{safe_new}' -Destination '{safe_exe}' -Force -ErrorAction Stop; "
+        f"$ok=$true; break"
+        f"}}catch{{"
+        f"Start-Sleep -Milliseconds 500"
+        f"}}"
+        f"}}; "
+        f"if($ok){{Start-Process '{safe_exe}'}}"
     )
 
     creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
         subprocess, "CREATE_NO_WINDOW", 0
     )
-    subprocess.Popen(
-        ["cmd", "/c", cmd_command],
-        creationflags=creationflags,
-        close_fds=True,
-    )
+
+    try:
+        subprocess.Popen(
+            [
+                "powershell", "-WindowStyle", "Hidden",
+                "-ExecutionPolicy", "Bypass", "-Command", ps_script,
+            ],
+            creationflags=creationflags,
+            close_fds=True,
+        )
+    except FileNotFoundError:
+        # PowerShell ýok (gaty seýrek ýagdaý) — cmd /c fallback
+        bat_path = os.path.join(os.path.dirname(current_exe), "_update.cmd")
+        bat = (
+            "@echo off\n"
+            ":w\n"
+            f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul\n'
+            "if not errorlevel 1 (\n"
+            "  timeout /t 1 /nobreak >nul\n"
+            "  goto w\n"
+            ")\n"
+            f'move /y "{new_file_path}" "{current_exe}"\n'
+            f'start "" "{current_exe}"\n'
+            'del "%~f0"\n'
+        )
+        with open(bat_path, "w", encoding="utf-8") as f:
+            f.write(bat)
+        subprocess.Popen(
+            ["cmd", "/c", bat_path],
+            creationflags=creationflags,
+            close_fds=True,
+        )
+
     sys.exit(0)
