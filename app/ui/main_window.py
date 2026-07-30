@@ -115,7 +115,7 @@ class App(ctk.CTk):
         top_right_row.pack(anchor="e")
 
         self.update_btn = ctk.CTkButton(
-            top_right_row, text="🔄 Täzelenmäni barla", width=170, height=26,
+            top_right_row, text="Täzelenmäni barla", width=170, height=26,
             fg_color="#3a3a3a", hover_color="#4a4a4a",
             command=lambda: self._check_for_updates(manual=True),
         )
@@ -152,13 +152,13 @@ class App(ctk.CTk):
         btn_row.pack(side="right")
 
         ctk.CTkButton(
-            btn_row, text="📋 Paste", width=80, height=26,
+            btn_row, text="Paste", width=80, height=26,
             fg_color="#3a3a3a", hover_color="#4a4a4a",
             command=self._paste_urls,
         ).pack(side="left", padx=(0, 6))
 
         ctk.CTkButton(
-            btn_row, text="🗑 Clear", width=80, height=26,
+            btn_row, text="Clear", width=80, height=26,
             fg_color="#3a3a3a", hover_color="#4a4a4a",
             command=self._clear_urls,
         ).pack(side="left")
