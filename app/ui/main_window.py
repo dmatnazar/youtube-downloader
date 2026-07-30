@@ -326,15 +326,23 @@ class App(ctk.CTk):
         self._add_tooltip(btn_refresh, "Täzeden barla")
 
     def _add_tooltip(self, widget, text: str):
-        """Ýönekeý tooltip (hover-da çykýar)."""
+        """Hover-da çykýar, syçan aýrylsa ýitýär."""
         tip = {"win": None}
 
-        def on_enter(_event=None):
+        def hide(_event=None):
             if tip["win"] is not None:
-                return
+                try:
+                    tip["win"].destroy()
+                except Exception:
+                    pass
+                tip["win"] = None
+
+        def show(_event=None):
+            hide()  # öňki bar bolsa arassala
+            # düwmäniň üstünde däl, ýokarsynda aç
             x = widget.winfo_rootx() + widget.winfo_width() // 2
-            y = widget.winfo_rooty() - 30
-            tip["win"] = tw = ctk.CTkToplevel(widget)
+            y = widget.winfo_rooty() - 34
+            tw = ctk.CTkToplevel(widget)
             tw.wm_overrideredirect(True)
             tw.attributes("-topmost", True)
             label = ctk.CTkLabel(
@@ -348,18 +356,14 @@ class App(ctk.CTk):
             label.pack(padx=8, pady=4)
             tw.update_idletasks()
             w = tw.winfo_width()
-            tw.wm_geometry(f"+{x - w // 2}+{y}")
+            tw.geometry(f"+{x - w // 2}+{y}")
+            tip["win"] = tw
+            # tooltip-iň özünden hem çykanda ýitir
+            tw.bind("<Leave>", hide)
 
-        def on_leave(_event=None):
-            if tip["win"] is not None:
-                try:
-                    tip["win"].destroy()
-                except Exception:
-                    pass
-                tip["win"] = None
-
-        widget.bind("<Enter>", on_enter)
-        widget.bind("<Leave>", on_leave)
+        widget.bind("<Enter>", show)
+        widget.bind("<Leave>", hide)
+        widget.bind("<ButtonPress>", hide)  # basylanda hem ýitsin 
 
     def _recheck_ffmpeg(self):
         available, loc, options = ffmpeg_utils.refresh_ffmpeg()
