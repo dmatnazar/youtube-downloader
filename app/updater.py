@@ -209,9 +209,10 @@ def download_update(
 def apply_update_and_restart(new_file_path: str):
     """
     Täze wersiýany gurýar we häzirki programmany ýapýar.
-    - Temp papkasynda gizlin updater bat-faýl dörredip işledýär.
+    - Temp papkasynda gizlin updater bat-faýl döredip işledýär.
+    - tasklist-de executable ady (IMAGENAME) boýunça prosesleriň doly ýapylmagyna garaşýar.
     - os._exit(0) arkaly programmany birden ýapyp, .exe faýlynyň gulpuny boşadýar.
-    - Täze .exe-ni könesiniň üstüne göçürýär, täzesini açýar we temp bat-faýly öçürýär.
+    - move /y arkaly täze .exe-ni könesiniň üstüne atomiki çalyşýar we täzesini açýar.
     """
     if not os.path.isfile(new_file_path):
         return
@@ -225,35 +226,37 @@ def apply_update_and_restart(new_file_path: str):
         os._exit(0)
 
     current_exe = sys.executable
+    exe_name = os.path.basename(current_exe)
     pid = os.getpid()
     temp_dir = tempfile.gettempdir()
     bat_path = os.path.join(temp_dir, f"yt_update_{pid}.bat")
 
     bat_content = f"""@echo off
 setlocal
-:: 1. Programmanyň doly ýapylmagyna garaşýarys
+:: 1. Executable ady boýunça doly ýapylmagyna garaşýarys (max 15 sekunt)
+set RETRY_WAIT=0
+:wait_loop
+timeout /t 1 /nobreak >nul
+tasklist /FI "IMAGENAME eq {exe_name}" 2>nul | find /i "{exe_name}" >nul
+if not errorlevel 1 (
+    set /a RETRY_WAIT+=1
+    if %RETRY_WAIT% leq 15 goto wait_loop
+)
+
+:: Extra 1 sekunt OS file lock release üçin
 timeout /t 1 /nobreak >nul
 
-set RETRY=0
-:wait_loop
-tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul
-if not errorlevel 1 (
-    timeout /t 1 /nobreak >nul
-    set /a RETRY+=1
-    if %RETRY% leq 10 goto wait_loop
-)
-
-:: 2. Täze exe-ni köne exe-niň üstüne göçürýäris
-set RETRY_COPY=0
-:copy_loop
-copy /y "{new_file_path}" "{current_exe}" >nul 2>&1
+:: 2. Täze exe-ni köne exe-niň üstüne göçürýäris (retries up to 30 times)
+set RETRY_MOVE=0
+:move_loop
+move /y "{new_file_path}" "{current_exe}" >nul 2>&1
 if errorlevel 1 (
     timeout /t 1 /nobreak >nul
-    set /a RETRY_COPY+=1
-    if %RETRY_COPY% leq 10 goto copy_loop
+    set /a RETRY_MOVE+=1
+    if %RETRY_MOVE% leq 30 goto move_loop
 )
 
-:: 3. Wagtlaýyn .new faýly öçürýäris
+:: 3. Wagtlaýyn .new faýl galan bolsa öçürýäris
 if exist "{new_file_path}" del /f /q "{new_file_path}" >nul 2>&1
 
 :: 4. Täzelenen programmany işledýäris
@@ -279,4 +282,5 @@ del "%~f0" & exit
 
     # os._exit(0) çagyrýarys - Tkinter SystemExit-i tutmazlygy üçin prosesi birden ýapýar!
     os._exit(0)
+
 
