@@ -14,7 +14,7 @@ from .. import ffmpeg_utils
 from .. import updater
 from ..download_task import DownloadTask
 from ..tray import TrayManager, tray_available
-from ..utils import base_dir
+from ..utils import base_dir, get_default_workers
 from .update_dialog import UpdateDialog
 
 try:
@@ -121,8 +121,11 @@ class App(ctk.CTk):
         )
         self.update_btn.pack(anchor="e")
 
+        # RAM-a görä default worker sany (mysal: 4 GB → 8, 16 GB → 32, max 64)
+        self._default_workers = get_default_workers(config.MAX_WORKERS_LIMIT)
+
         self.worker_value_label = ctk.CTkLabel(
-            right_col, text=f"⚡ Worker: {config.DEFAULT_WORKERS}",
+            right_col, text=f"⚡ Worker: {self._default_workers}",
             font=ctk.CTkFont(size=13, weight="bold")
         )
         self.worker_value_label.pack(anchor="e", pady=(8, 0))
@@ -132,7 +135,7 @@ class App(ctk.CTk):
             number_of_steps=config.MAX_WORKERS_LIMIT - config.MIN_WORKERS,
             width=180, command=self._on_worker_change,
         )
-        self.worker_slider.set(config.DEFAULT_WORKERS)
+        self.worker_slider.set(self._default_workers)
         self.worker_slider.pack(anchor="e", pady=(4, 0))
 
         # URL giriş meýdany
@@ -166,6 +169,12 @@ class App(ctk.CTk):
         self.url_box = ctk.CTkTextbox(input_frame, height=90)
         self.url_box.pack(fill="x", padx=12, pady=(0, 2))
         self.url_box.bind("<KeyRelease>", self._update_link_counter)
+        # Dist (.exe) rejimde Ctrl+V köplenç işleýänok — aýratyn bind gerek
+        self.url_box.bind("<Control-v>", self._on_ctrl_v)
+        self.url_box.bind("<Control-V>", self._on_ctrl_v)
+        # Enter basylanda ýüklemäni başlat (link bar bolsa)
+        self.url_box.bind("<Return>", self._on_enter_start)
+        self.url_box.bind("<KP_Enter>", self._on_enter_start)
 
         self.link_counter_label = ctk.CTkLabel(
             input_frame, text="0 link ýazyldy", anchor="e",
@@ -181,7 +190,18 @@ class App(ctk.CTk):
         self.quality_menu = ctk.CTkOptionMenu(
             options_row, values=list(ffmpeg_utils.QUALITY_OPTIONS.keys()), variable=self.quality_var, width=180
         )
-        self.quality_menu.pack(side="left", padx=(0, 20))
+        self.quality_menu.pack(side="left", padx=(0, 16))
+
+        # Tor (Internet / Proxy) saýlawy
+        ctk.CTkLabel(options_row, text="Tor:").pack(side="left", padx=(0, 6))
+        self.network_var = ctk.StringVar(value="System Internet")
+        self.network_menu = ctk.CTkOptionMenu(
+            options_row,
+            values=["System Internet", "System Proxy"],
+            variable=self.network_var,
+            width=150,
+        )
+        self.network_menu.pack(side="left", padx=(0, 16))
 
         self.folder_btn = ctk.CTkButton(
             options_row, text="📁 Ýatda saklanjak ýer saýla", command=self._choose_folder, width=200
@@ -423,6 +443,19 @@ class App(ctk.CTk):
         self.worker_value_label.configure(text=f"⚡ Worker: {workers}")
 
     # ------------------------------------------------------------------
+    def _on_ctrl_v(self, event=None):
+        """Ctrl+V — clipboard-dan paste (dist .exe-de hem işleýär)."""
+        self._paste_urls()
+        return "break"  # default paste-iň ikilenç işlemeýäniniň öňüni alýar
+
+    def _on_enter_start(self, event=None):
+        """Enter basylanda — link bar bolsa ýüklemäni başlatýar."""
+        raw = self.url_box.get("1.0", "end").strip()
+        if any(u.strip() for u in raw.splitlines()):
+            self._start_downloads()
+            return "break"  # täze setir goşulmasyn
+        return None  # boş bolsa adatça Enter (setir) işleýär
+
     def _paste_urls(self):
         try:
             clip = self.clipboard_get()
@@ -461,6 +494,38 @@ class App(ctk.CTk):
                 except Exception:
                     pass
         self.active_tasks = still_active
+
+    def _remove_task(self, task: DownloadTask):
+        """Diňe şu ýüklemäni sanawdan aýyrýar (işleýän bolsa öň bes edýär)."""
+        if task.is_active():
+            task.request_stop()
+        try:
+            if task.row and task.row.get("frame"):
+                task.row["frame"].destroy()
+        except Exception:
+            pass
+        self.active_tasks = [t for t in self.active_tasks if t is not task]
+
+    def _retry_task(self, task: DownloadTask):
+        """
+        Ýalňyşlykly ýüklemäni täzeden synaýar.
+        Häzirki UI sazlamalaryny alýar (Tor: System Internet / System Proxy, hil, papka)
+        — şeýlelik bilen proxy üýtgedip täzeden ýükläp bilersiňiz.
+        """
+        if task.is_active():
+            return  # eýýäm işleýär
+        if yt_dlp is None:
+            messagebox.showerror("Ýalňyşlyk", "Ilki 'pip install yt-dlp' işlediň.")
+            return
+
+        os.makedirs(self.out_dir, exist_ok=True)
+        task.prepare_retry(
+            out_dir=self.out_dir,
+            quality_key=self.quality_var.get(),
+            network_mode=self.network_var.get(),
+        )
+        executor = self._get_executor()
+        executor.submit(task.run)
 
     # ------------------------------------------------------------------
     def _choose_folder(self):
@@ -506,7 +571,24 @@ class App(ctk.CTk):
             fg_color="#8b1f1f", hover_color="#6a1616",
             command=task.request_stop,
         )
-        stop_btn.pack(side="left")
+        stop_btn.pack(side="left", padx=(0, 4))
+
+        # Ýalňyşlykdan soň peýda bolýar — täzeden synamak
+        retry_btn = ctk.CTkButton(
+            btns, text="🔄", width=36, height=24,
+            fg_color="#1f6a8b", hover_color="#165a6a",
+            command=lambda t=task: self._retry_task(t),
+            state="disabled",
+        )
+        # Başda gizlenen — diňe error/stopped soň pack edilýär
+
+        # Diňe şu ýüklemäni sanawdan aýyr
+        remove_btn = ctk.CTkButton(
+            btns, text="✖", width=36, height=24,
+            fg_color="#5a3a1a", hover_color="#7a4a20",
+            command=lambda t=task: self._remove_task(t),
+        )
+        remove_btn.pack(side="left")
 
         return {
             "frame": row_frame,
@@ -515,6 +597,8 @@ class App(ctk.CTk):
             "status": status_label,
             "pause_btn": pause_btn,
             "stop_btn": stop_btn,
+            "retry_btn": retry_btn,
+            "remove_btn": remove_btn,
         }
 
     # ------------------------------------------------------------------
@@ -547,7 +631,11 @@ class App(ctk.CTk):
 
         for url in urls:
             task = DownloadTask(
-                url, self.out_dir, self.quality_var.get(), on_network_error=self._show_network_warning
+                url,
+                self.out_dir,
+                self.quality_var.get(),
+                on_network_error=self._show_network_warning,
+                network_mode=self.network_var.get(),
             )
             row_widgets = self._add_row(url, task)
             task.set_row(row_widgets)
@@ -587,14 +675,15 @@ class App(ctk.CTk):
             sub = ctk.CTkLabel(
                 text_frame,
                 text=(
-                    "Wideo ýüklenip bilmedi! Tor ýalňyşlygy ýa-da sebitleýin çäklendirme (block) bar ýaly görkezilýär.\n"
-                    "Maslahat: VPN ýa-da Proxy janlandyryp, täzeden ýükläp görüň."
+                    "Wideo ýüklenip bilmedi (403 / tor ýalňyşlygy).\n"
+                    "Maslahat: 1) pip install -U yt-dlp  2) Tor: System Proxy / System Internet synanyň\n"
+                    "3) VPN ulanyň  4) Käbir wideolar browser cookies talap edýär."
                 ),
                 font=ctk.CTkFont(size=11),
                 text_color="#d0c0a0",
                 anchor="w",
                 justify="left",
-                wraplength=480,
+                wraplength=520,
             )
             sub.pack(fill="x", pady=(2, 0))
 

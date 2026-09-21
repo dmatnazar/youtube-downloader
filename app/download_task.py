@@ -18,11 +18,13 @@ class DownloadTask:
     Ýagdaýlar (state): pending -> running -> (paused <-> running) -> finished / error / stopped
     """
 
-    def __init__(self, url: str, out_dir: str, quality_key: str, on_network_error=None):
+    def __init__(self, url: str, out_dir: str, quality_key: str, on_network_error=None, network_mode: str = "System Internet"):
         self.url = url
         self.out_dir = out_dir
         self.quality_key = quality_key
         self.on_network_error = on_network_error
+        # "System Internet" = göni baglanyşyk (proxy ýok), "System Proxy" = OS proxy-ny ulan
+        self.network_mode = network_mode
         self.row = None  # set_row() bilen dolýar: {"title","progress","status","pause_btn","stop_btn","frame"}
 
         self.state = "pending"
@@ -107,10 +109,42 @@ class DownloadTask:
             try:
                 self.row["pause_btn"].configure(state="disabled")
                 self.row["stop_btn"].configure(state="disabled")
+                # Ýalňyşlyk ýa-da bes edilenden soň "täzeden synan" düwmesini görkez
+                if self.state in ("error", "stopped") and self.row.get("retry_btn"):
+                    rb = self.row["retry_btn"]
+                    rm = self.row.get("remove_btn")
+                    if rm is not None:
+                        rb.pack(side="left", padx=(0, 4), before=rm)
+                    else:
+                        rb.pack(side="left", padx=(0, 4))
+                    rb.configure(state="normal")
             except Exception:
                 pass
 
         self.row["progress"].after(0, apply)
+
+    def prepare_retry(self, out_dir: str = None, quality_key: str = None, network_mode: str = None):
+        """Täzeden synamak üçin ýagdaýy nollamaýar (UI sazlamalaryny täzeleýär)."""
+        if out_dir is not None:
+            self.out_dir = out_dir
+        if quality_key is not None:
+            self.quality_key = quality_key
+        if network_mode is not None:
+            self.network_mode = network_mode
+        self.state = "pending"
+        self.stopped = False
+        self.pause_event.set()
+        try:
+            if self.row:
+                self.row["progress"].set(0)
+                self.row["status"].configure(text="Täzeden synanylýar...")
+                self.row["pause_btn"].configure(state="normal", text="⏸")
+                self.row["stop_btn"].configure(state="normal")
+                if self.row.get("retry_btn"):
+                    self.row["retry_btn"].pack_forget()
+                    self.row["retry_btn"].configure(state="disabled")
+        except Exception:
+            pass
 
     def run(self):
         self.state = "running"
@@ -125,7 +159,30 @@ class DownloadTask:
             "noplaylist": True,
             "quiet": True,
             "no_warnings": True,
+            # 403 / bot-detection üçin kömekçi sazlamalar
+            "retries": 10,
+            "fragment_retries": 10,
+            "socket_timeout": 30,
+            "http_headers": {
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "en-US,en;q=0.9",
+            },
+            # YouTube player client-leri (android/web köplenç 403-i azaltýar)
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["android", "web", "ios"],
+                }
+            },
         }
+
+        # Tor sazlamasy: System Internet = göni (proxy ýok), System Proxy = OS/system proxy
+        if self.network_mode == "System Internet":
+            ydl_opts["proxy"] = ""  # proxy-ny öçür, göni internet ulan
+        # "System Proxy" saýlanan bolsa — proxy key goýulmaýar, yt-dlp OS/env proxy-ny ulanar
 
         if ffmpeg_available:
             ydl_opts["merge_output_format"] = "mp4" if not is_audio_only else None
@@ -161,11 +218,13 @@ class DownloadTask:
                     "unable to download", "connection", "network", "timeout",
                     "timed out", "http error 403", "http error 429", "proxy",
                     "blocked", "geoblocked", "gai_error", "name resolution",
-                    "ssl", "unreachable", "socket", "urllib", "refused"
+                    "ssl", "unreachable", "socket", "urllib", "refused",
+                    "forbidden", "sign in to confirm", "bot",
                 ]
                 is_net_err = any(kw in err_str.lower() for kw in net_keywords)
                 if is_net_err:
-                    self._update_ui(status="⚠️ Tor ýalňyşlygy: VPN/Proxy ulanyň!")
+                    # 403 köplenç pure "proxy ýok" däl — YouTube bot/extractor meselesi hem bolup biler
+                    self._update_ui(status="⚠️ 403/Tor ýalňyşlygy: yt-dlp täzeläň ýa-da VPN synanyň")
                     if self.on_network_error:
                         self.on_network_error(self.url, err_str)
                 else:

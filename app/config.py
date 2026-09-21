@@ -34,12 +34,12 @@ FFMPEG_DOWNLOAD_URL = (
 # ---------------------------------------------------------------------------
 # Ýükleme (download) sazlamalary
 # ---------------------------------------------------------------------------
-DEFAULT_WORKERS = 4     # başlangyç worker sany
+# DEFAULT_WORKERS — programma açylanda RAM-a görä hasaplanýar (utils.get_default_workers)
 MIN_WORKERS = 1
-MAX_WORKERS_LIMIT = 8   # ulanyjynyň saýlap biljek iň ýokary worker sany
+MAX_WORKERS_LIMIT = 64  # ulanyjynyň saýlap biljek iň ýokary worker sany
 
 # ---------------------------------------------------------------------------
 # Penjire ölçegleri
 # ---------------------------------------------------------------------------
-WINDOW_SIZE = "780x680"
-WINDOW_MIN_SIZE = (700, 560)
+WINDOW_SIZE = "920x700"
+WINDOW_MIN_SIZE = (820, 580)
